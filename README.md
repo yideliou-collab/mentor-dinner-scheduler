@@ -24,6 +24,16 @@ GitHub repository：<https://github.com/yideliou-collab/mentor-dinner-scheduler>
 
 日曆下方的「最容易成團的兩小時」會依可完整參加的人數列出前八個候選時段；「下載完整統計 CSV」包含從現在到截止日所有可開始的兩小時時段，欄位為日期、開始時間、結束時間及可參加人數，零人時段也會列入。可用 Excel 開啟 CSV，再依人數排序或篩選日期。統計是匿名人數，**不提供參加者名單**；選定聚餐時間後，仍需另行請同學確認是否出席。
 
+### 管理者對照不同日期是否為同一帳號
+
+在 Supabase 專案 `xnjjptqxzimrfprsyxmb` 的 **SQL Editor → New Query** 貼上 [`supabase/admin_availability_report.sql`](supabase/admin_availability_report.sql)，按 **Run**。報表每列是同一帳號在某一天連續選取的時間範圍；比較 `participant_id` 就能確定不同日期的選取是否屬於同一帳號，`P001` 等標籤方便閱讀。欄位 `account_created_at_taipei` 是帳號建立的台灣時間。也可以在已登入 CLI 的本機執行：
+
+```powershell
+.\tools\supabase\supabase.exe db query --remote=xnjjptqxzimrfprsyxmb --read-only --file supabase/admin_availability_report.sql
+```
+
+報表只在管理者的 SQL Editor／CLI 查詢，不會出現在學生網頁；原始代號並未儲存，無法從雜湊值還原。**同一帳號不等於已驗證的同一個人**：學生可能共用代號與 PIN，或一人建立多個帳號。`P001` 的流水號在刪除舊帳號後可能變動，跨次核對應以完整 `participant_id` 為準。
+
 若要更改每天可選時間、格距或聚餐長度，須同步修改 `config.js`、`supabase/functions/availability/index.ts` 與 `supabase/schema.sql`，再重新執行 SQL 並部署後端與網站。目前後端的連續兩小時計算固定為四個半小時格。
 
 ## 共用資料庫
@@ -66,6 +76,7 @@ GitHub Pages 只能提供靜態檔案，無法自行儲存所有學生的選擇�
 | `supabase/schema.sql` | 私有資料表與統計函式 |
 | `supabase/migrations/20261103160000_initial.sql` | 可部署的資料庫 migration |
 | `supabase/functions/availability/index.ts` | 登入、儲存與匿名統計 API |
+| `supabase/admin_availability_report.sql` | 管理者唯讀查詢，列出各帳號的連續可參加時間 |
 | `supabase/config.toml` | 關閉 Edge Function 內建 JWT 檢查，改由此函式驗證代號與 PIN token |
 | `.github/workflows/deploy.yml` | GitHub Pages 自動發佈 |
 
