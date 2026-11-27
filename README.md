@@ -26,7 +26,7 @@ GitHub repository：<https://github.com/yideliou-collab/mentor-dinner-scheduler>
 
 ### 管理者對照不同日期是否為同一帳號
 
-在 Supabase 專案 `xnjjptqxzimrfprsyxmb` 的 **SQL Editor → New Query** 貼上 [`supabase/admin_availability_report.sql`](supabase/admin_availability_report.sql)，按 **Run**。報表每列是同一帳號在某一天連續選取的時間範圍；比較 `participant_id` 就能確定不同日期的選取是否屬於同一帳號，`P001` 等標籤方便閱讀。欄位 `account_created_at_taipei` 是帳號建立的台灣時間。也可以在已登入 CLI 的本機執行：
+在 Supabase 專案 `xnjjptqxzimrfprsyxmb` 的 **SQL Editor → New Query** 貼上 [`supabase/admin_availability_report.sql`](supabase/admin_availability_report.sql) 的全部內容，按 **Run**。報表包含資料庫目前保存的過去與未來時段，每列是同一帳號在某一天連續選取的時間範圍；比較 `participant_id` 就能確定不同日期的選取是否屬於同一帳號，`P001` 等標籤方便閱讀。欄位 `account_created_at_taipei` 是帳號建立的台灣時間。報表不會還原已被清空的選取。也可以在已登入 CLI 的本機執行：
 
 ```powershell
 .\tools\supabase\supabase.exe db query --remote=xnjjptqxzimrfprsyxmb --read-only --file supabase/admin_availability_report.sql

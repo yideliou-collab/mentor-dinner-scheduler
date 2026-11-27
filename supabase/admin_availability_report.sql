@@ -1,5 +1,6 @@
 -- 管理者專用：在 Supabase SQL Editor 執行，或以 CLI 的 db query --read-only 執行。
--- 每列是一個帳號在同一天連續選取的時間範圍。相同 participant_id 代表相同帳號。
+-- 包含資料庫目前保存的過去與未來時段；每列是一個帳號在同一天連續選取的時間範圍。
+-- 相同 participant_id 代表相同帳號。已被使用者清空的格子無法從本表還原。
 -- P001 等標籤便於閱讀；若要跨不同日期或不同次報表精確核對，請使用 participant_id。
 -- 不讀取 account_hash、PIN 或 session token；不要將結果發佈到學生網頁。
 with labeled_accounts as (
@@ -16,7 +17,6 @@ with labeled_accounts as (
     (extract(hour from slot::time)::integer * 2 + extract(minute from slot::time)::integer / 30)
       - row_number() over (partition by participant_id, day order by slot::time) as group_number
   from public.availability
-  where day between (now() at time zone 'Asia/Taipei')::date and date '2026-12-14'
 ), continuous_ranges as (
   select
     participant_id,
