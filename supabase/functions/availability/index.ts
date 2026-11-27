@@ -3,6 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const url = Deno.env.get('SUPABASE_URL');
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 const pepper = Deno.env.get('ACCOUNT_PEPPER');
+const adminKeyHash = Deno.env.get('ADMIN_KEY_HASH');
 const supabase = url && serviceKey ? createClient(url, serviceKey, { auth: { persistSession: false } }) : null;
 const encoder = new TextEncoder();
 const allowedSlots = Array.from({ length: 48 }, (_, index) => {
@@ -10,7 +11,7 @@ const allowedSlots = Array.from({ length: 48 }, (_, index) => {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 });
 const eventYear = 2026;
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-session-token', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-session-token, x-admin-key', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 function json(value: unknown, status = 200): Response { return new Response(JSON.stringify(value), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } }); }
@@ -61,6 +62,28 @@ async function snapshot(participantId: string | null) {
     }
   }
   return { counts: counts || [], cellCounts: cellCounts || [], selections };
+}
+async function adminSnapshot(request: Request) {
+  const key = request.headers.get('x-admin-key') || '';
+  if (!adminKeyHash) throw new HttpError(503, '管理者功能尚未設定。');
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(key) || !sameHash(await sha256(key), adminKeyHash)) {
+    throw new HttpError(401, '管理者密碼不正確。');
+  }
+  const accounts: Array<{ id: string; label: string; createdAt: string }> = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase!.from('participants').select('id,created_at').order('created_at').order('id').range(offset, offset + 999);
+    if (error) throw error;
+    for (const row of data || []) accounts.push({ id: row.id, label: `P${String(accounts.length + 1).padStart(3, '0')}`, createdAt: row.created_at });
+    if (!data || data.length < 1000) break;
+  }
+  const selections: Array<{ participantId: string; day: string; slot: string }> = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase!.from('availability').select('participant_id,day,slot').order('participant_id').order('day').order('slot').range(offset, offset + 999);
+    if (error) throw error;
+    selections.push(...(data || []).map((row) => ({ participantId: row.participant_id, day: row.day, slot: row.slot })));
+    if (!data || data.length < 1000) break;
+  }
+  return { accounts, selections };
 }
 async function login(body: Record<string, unknown>) {
   const accountName = String(body.accountName || '').trim().normalize('NFKC').toLocaleLowerCase('zh-TW');
@@ -161,6 +184,7 @@ Deno.serve(async (request) => {
     const body = await request.json() as Record<string, unknown>;
     switch (body.action) {
       case 'snapshot': return json(await snapshot(await participantFromRequest(request)));
+      case 'admin_snapshot': return json(await adminSnapshot(request));
       case 'login': return json(await login(body));
       case 'paint': return json(await paint(request, body));
       case 'clear': return json(await clearSelections(request, body));

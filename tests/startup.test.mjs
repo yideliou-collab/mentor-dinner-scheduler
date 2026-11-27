@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
+class FixedDate extends Date {
+  constructor(...args) { super(...(args.length ? args : ['2026-11-26T16:00:00Z'])); }
+  static now() { return Date.parse('2026-11-26T16:00:00Z'); }
+}
+
 class Element {
   constructor() {
     this.children = [];
@@ -15,13 +20,15 @@ class Element {
     this.offsetLeft = 0;
     this.offsetTop = 0;
     this.listeners = {};
+    this.attributes = new Map();
     this.classList = { toggle() {}, remove() {}, add() {} };
   }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   get firstElementChild() { return this.children[0]; }
-  setAttribute() {}
-  removeAttribute() {}
+  setAttribute(name, value) { this.attributes.set(name, value); }
+  getAttribute(name) { return this.attributes.get(name) || null; }
+  removeAttribute(name) { this.attributes.delete(name); }
   addEventListener(name, handler) { this.listeners[name] = handler; }
   querySelectorAll(selector) {
     const classes = selector.split(',').map((part) => part.trim().slice(1));
@@ -52,15 +59,18 @@ const document = {
   hidden: false,
 };
 const stored = new Map();
+const adminStored = new Map();
 const context = {
   window: configContext.window,
   document,
+  Date: FixedDate,
   localStorage: { getItem: (key) => stored.get(key) || '', setItem: (key, value) => stored.set(key, value) },
+  sessionStorage: { getItem: (key) => adminStored.get(key) || '', setItem: (key, value) => adminStored.set(key, value), removeItem: (key) => adminStored.delete(key) },
   fetch: async () => ({ ok: true, json: async () => ({ counts: [], cellCounts: [], selections: [] }) }),
   setInterval: () => 0,
 };
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-runInNewContext(`${appSource}\nglobalThis.englishTranslations = english;`, context);
+runInNewContext(`${appSource}\nglobalThis.englishTranslations = english; globalThis.adminTest = { applyAdminSnapshot, state, exitAdmin };`, context);
 await new Promise((resolve) => setTimeout(resolve, 0));
 
 for (const [, key] of html.matchAll(/data-i18n(?:-aria|-placeholder)?="([^"]+)"/g)) {
@@ -83,4 +93,18 @@ assert.equal(ids['week-grid'].querySelectorAll('.grid-corner')[0].textContent, '
 assert.equal(ids['selection-count'].textContent, 'Not signed in');
 ids['language-button'].listeners.click();
 assert.equal(ids['week-grid'].querySelectorAll('.grid-corner')[0].textContent, '時間');
+context.adminTest.applyAdminSnapshot({
+  accounts: [{ id: 'account-a', label: 'P001', createdAt: '2026-11-25T15:00:00Z' }],
+  selections: ['18:30', '19:00', '19:30', '20:00'].map((slot) => ({ participantId: 'account-a', day: '2026-11-26', slot })),
+}, 'test-admin-key');
+assert.equal(ids['admin-panel'].hidden, false);
+assert.equal(context.adminTest.state.adminRows.length, 1);
+assert.equal(context.adminTest.state.adminRows[0].end, '20:30');
+assert.equal(context.adminTest.state.adminCells.get('2026-11-26|18:30')[0], 'P001');
+const pastCell = ids['week-grid'].querySelectorAll('.time-cell').find((cell) => cell.dataset.day === '2026-11-26' && cell.dataset.index === '37');
+assert.ok(pastCell.getAttribute('aria-label').includes('P001'));
+assert.equal(pastCell.disabled, false, 'admin can inspect a past cell');
+context.adminTest.exitAdmin();
+assert.equal(ids['admin-panel'].hidden, true);
+assert.equal(adminStored.size, 0);
 console.log('Calendar startup, language switching, and account-only clear buttons passed.');

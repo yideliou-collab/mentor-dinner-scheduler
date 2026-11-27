@@ -24,7 +24,11 @@ GitHub repository：<https://github.com/yideliou-collab/mentor-dinner-scheduler>
 
 日曆下方的「最容易成團的兩小時」會依可完整參加的人數列出前八個候選時段；「下載完整統計 CSV」包含從現在到截止日所有可開始的兩小時時段，欄位為日期、開始時間、結束時間及可參加人數，零人時段也會列入。可用 Excel 開啟 CSV，再依人數排序或篩選日期。統計是匿名人數，**不提供參加者名單**；選定聚餐時間後，仍需另行請同學確認是否出席。
 
-### 管理者對照不同日期是否為同一帳號
+### 管理者檢視與報表
+
+在公開網站的日曆上方按「管理者登入」，帳號為 `mentor-admin`，密碼保存在本機被 `.gitignore` 排除的 `tools/admin-login.txt`，**不在 GitHub repository**。請把密碼另存於自己的密碼管理器；在其他電腦或手機登入時需自行帶入。登入後可回看過去日期，滑鼠停在有選取的半小時格會顯示 `P001` 等帳號標籤，手機點格子會在日曆下方顯示；日曆和報表均為唯讀。按「更新報表」取得最新資料，按「下載管理者 CSV」可匯出各帳號的連續時段、完整帳號 ID 與建立時間。管理者密碼只在目前瀏覽器分頁的 session storage 暫存，退出管理者檢視時清除；伺服器只保存密碼的 SHA-256 雜湊 `ADMIN_KEY_HASH`。學生一般登入與公開統計 API 不會得到帳號標籤。
+
+也可在 Supabase 管理介面執行以下唯讀 SQL，直接對照資料庫紀錄：
 
 在 Supabase 專案 `xnjjptqxzimrfprsyxmb` 的 **SQL Editor → New Query** 貼上 [`supabase/admin_availability_report.sql`](supabase/admin_availability_report.sql) 的全部內容，按 **Run**。報表包含資料庫目前保存的過去與未來時段，每列是同一帳號在某一天連續選取的時間範圍；比較 `participant_id` 就能確定不同日期的選取是否屬於同一帳號，`P001` 等標籤方便閱讀。欄位 `account_created_at_taipei` 是帳號建立的台灣時間。報表不會還原已被清空的選取。也可以在已登入 CLI 的本機執行：
 
@@ -32,7 +36,7 @@ GitHub repository：<https://github.com/yideliou-collab/mentor-dinner-scheduler>
 .\tools\supabase\supabase.exe db query --remote=xnjjptqxzimrfprsyxmb --read-only --file supabase/admin_availability_report.sql
 ```
 
-報表只在管理者的 SQL Editor／CLI 查詢，不會出現在學生網頁；原始代號並未儲存，無法從雜湊值還原。**同一帳號不等於已驗證的同一個人**：學生可能共用代號與 PIN，或一人建立多個帳號。`P001` 的流水號在刪除舊帳號後可能變動，跨次核對應以完整 `participant_id` 為準。
+原始代號並未儲存，無法從雜湊值還原。**同一帳號不等於已驗證的同一個人**：學生可能共用代號與 PIN，或一人建立多個帳號。`P001` 的流水號在刪除舊帳號後可能變動，跨次核對應以完整 `participant_id` 為準。管理者 CSV 請勿轉寄給學生。
 
 若要更改每天可選時間、格距或聚餐長度，須同步修改 `config.js`、`supabase/functions/availability/index.ts` 與 `supabase/schema.sql`，再重新執行 SQL 並部署後端與網站。目前後端的連續兩小時計算固定為四個半小時格。
 
@@ -43,7 +47,7 @@ GitHub Pages 只能提供靜態檔案，無法自行儲存所有學生的選擇�
 若未來要在另一個 Supabase 專案重新部署：
 
 1. 建立 Supabase 專案，並用 `supabase link --project-ref YOUR_PROJECT_REF` 連結。
-2. 在 Supabase 專案的 **Edge Functions → Secrets** 設定 `ACCOUNT_PEPPER`，值為自行產生的長隨機字串，建議至少 32 bytes。不要把此值寫入 GitHub 或 `config.js`。變更這個值後，既有代號將無法再對應原帳號，請妥善保存。
+2. 在 Supabase 專案的 **Edge Functions → Secrets** 設定 `ACCOUNT_PEPPER`，值為自行產生的長隨機字串，建議至少 32 bytes。另產生至少 32 bytes 的隨機管理者密碼，將其 SHA-256 十六進位雜湊設為 `ADMIN_KEY_HASH`。不要把密碼、雜湊或 `ACCOUNT_PEPPER` 寫入 GitHub 或 `config.js`。變更 `ACCOUNT_PEPPER` 後，既有代號將無法再對應原帳號，請妥善保存。
 3. 安裝並登入 [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started)，在本目錄執行：
 
    ```sh
@@ -75,7 +79,7 @@ GitHub Pages 只能提供靜態檔案，無法自行儲存所有學生的選擇�
 | `preview.mjs` | 本機預覽伺服器，不會發佈到 GitHub Pages |
 | `supabase/schema.sql` | 私有資料表與統計函式 |
 | `supabase/migrations/20261103160000_initial.sql` | 可部署的資料庫 migration |
-| `supabase/functions/availability/index.ts` | 登入、儲存與匿名統計 API |
+| `supabase/functions/availability/index.ts` | 學生登入與匿名統計 API，以及管理者密碼保護的逐帳號報表 API |
 | `supabase/admin_availability_report.sql` | 管理者唯讀查詢，列出各帳號的連續可參加時間 |
 | `supabase/config.toml` | 關閉 Edge Function 內建 JWT 檢查，改由此函式驗證代號與 PIN token |
 | `.github/workflows/deploy.yml` | GitHub Pages 自動發佈 |

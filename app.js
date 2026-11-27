@@ -46,6 +46,19 @@ const english = {
   csvHeader: 'Date,Start time,End time,Available people', csvFilename: 'dinner-availability-{date}.csv',
   clearWeekConfirm: 'Clear all your selections for {from}–{to}?', clearAllConfirm: 'Clear your selections on every date?',
   clearWeekDone: 'Your selections for this week have been cleared.', clearAllDone: 'All your selections have been cleared.',
+  adminLogin: 'Admin sign-in', adminLogout: 'Exit admin view', adminTitle: 'Admin availability report',
+  adminIntro: 'Account labels are visible only to the admin. Hover over a calendar cell to see them, or tap a cell on mobile.',
+  adminRefresh: 'Refresh report', adminDownload: 'Download admin CSV',
+  adminAccount: 'Account label', adminCreated: 'Created (Taiwan time)', adminDate: 'Date', adminTime: 'Available time',
+  adminNote: 'The same label means the same account, not a verified person. Cleared selections cannot be recovered.',
+  adminDialogTitle: 'Admin sign-in', adminDialogIntro: 'Enter the admin password to view account-level availability. Students cannot see this data.',
+  adminUsername: 'Admin account', adminPassword: 'Admin password', adminSubmit: 'Sign in as admin',
+  adminSummary: '{accounts} accounts created · {active} with selections · {ranges} time ranges',
+  adminDayMax: 'Up to {count} accounts', adminModeLabel: 'Admin view · read only',
+  adminNoSelection: 'No account selected this cell.', adminCellLabels: 'Accounts: {labels}',
+  adminSignedIn: 'Admin view is ready.', adminSignedOut: 'Exited admin view.',
+  adminCsvHeader: 'Account label,Account ID,Created (Taiwan time),Date,Start time,End time,Half-hour slots',
+  adminCsvFilename: 'dinner-admin-availability-{date}.csv',
   saved: 'Saved your availability for {day} {from}–{to}.', updated: 'Availability counts updated.',
   loggedOut: 'Signed out.', loggedIn: 'Signed in. Mark the times when you’re available.',
   unconfigured: 'The shared database has not been configured. Please contact the site administrator.',
@@ -69,6 +82,8 @@ const errorTranslations = {
   '伺服器尚未完成設定。': 'The server is not configured yet.',
   '資料格式不正確。': 'Invalid request data.',
   '暫時無法儲存，請稍後再試。': 'Could not save right now. Please try again later.',
+  '管理者功能尚未設定。': 'Admin access has not been configured.',
+  '管理者密碼不正確。': 'The admin password is incorrect.',
 };
 const stepMinutes = Number(config.stepMinutes) || 30;
 const mealCells = Math.ceil((Number(config.mealMinutes) || 120) / stepMinutes);
@@ -83,7 +98,8 @@ const state = {
   today: '', end: `${Number(config.eventYear)}-12-14`, weekStart: '',
   counts: new Map(), cellCounts: new Map(), selections: new Set(), token: localStorage.getItem(sessionKey) || '',
   ready: false, saving: false, drag: null, touchPan: null, activeDay: '', initialScrollDone: false,
-  statusMessage: '', statusKey: '', statusValues: {}, statusError: false, loginError: '',
+  adminKey: '', adminData: null, adminCells: new Map(), adminRows: [], adminMinDay: '', adminMaxDay: '',
+  statusMessage: '', statusKey: '', statusValues: {}, statusError: false, loginError: '', adminLoginError: '',
 };
 const $ = (id) => document.getElementById(id);
 const localizedElements = Array.from(document.querySelectorAll('[data-i18n], [data-i18n-aria], [data-i18n-placeholder]')).map((element) => ({
@@ -102,6 +118,7 @@ function renderStatus() {
   $('status').classList.toggle('error', state.statusError);
 }
 function setLoginError(message) { state.loginError = message; $('login-error').textContent = message ? localizeError(message) : ''; }
+function setAdminError(message) { state.adminLoginError = message; $('admin-error').textContent = message ? localizeError(message) : ''; }
 function applyLanguage() {
   document.documentElement?.setAttribute('lang', language === 'en' ? 'en' : 'zh-Hant');
   document.title = tr('pageTitle', '一起吃頓飯｜導生聚餐時間調查');
@@ -116,6 +133,7 @@ function applyLanguage() {
   $('language-button').setAttribute('aria-pressed', String(language === 'en'));
   renderStatus();
   if (state.loginError) setLoginError(state.loginError);
+  if (state.adminLoginError) setAdminError(state.adminLoginError);
 }
 const cellKey = (day, time) => `${day}|${time}`;
 const utcDate = (iso) => new Date(`${iso}T00:00:00Z`);
@@ -144,7 +162,9 @@ function setStatus(message, error = false, key = '', values = {}) {
   state.statusValues = values;
   renderStatus();
 }
-function dayEnabled(day) { return day >= state.today && day <= state.end; }
+function adminMode() { return Boolean(state.adminKey && state.adminData); }
+function dayEnabled(day) { return adminMode() ? day >= state.adminMinDay && day <= state.adminMaxDay : day >= state.today && day <= state.end; }
+function adminDayMax(day) { return Math.max(0, ...times.map((time) => state.adminCells.get(cellKey(day, time))?.length || 0)); }
 function adjacentToSelection(day, index) {
   return (index > 0 && state.selections.has(cellKey(day, times[index - 1]))) ||
     (index < times.length - 1 && state.selections.has(cellKey(day, times[index + 1])));
@@ -160,6 +180,7 @@ function createElement(tag, className, text) {
   return element;
 }
 function renderWeek() {
+  const admin = adminMode();
   const scroll = $('calendar-scroll');
   const oldLeft = scroll.scrollLeft;
   const oldTop = scroll.scrollTop;
@@ -168,23 +189,23 @@ function renderWeek() {
   const days = Array.from({ length: 7 }, (_, index) => addDays(state.weekStart, index));
   if (!days.includes(state.activeDay)) state.activeDay = days.find(dayEnabled) || '';
   const nowMinutes = taiwanCurrentMinutes();
-  $('week-label').textContent = state.today > state.end ? tr('closed', '本年度調查已結束') : `${dateLabel(days[0])} — ${dateLabel(days[6])} · ${config.eventYear}`;
+  $('week-label').textContent = state.today > state.end && !admin ? tr('closed', '本年度調查已結束') : `${dateLabel(days[0])} — ${dateLabel(days[6])} · ${config.eventYear}`;
   $('calendar-range-label').textContent = state.today > state.end ? tr('ended', '已截止') : tr('dateRange', `${dateLabel(state.today)} — 12/14`, { start: dateLabel(state.today) });
   $('date-range-label').textContent = state.today > state.end ? tr('closed', '本年度調查已結束') : tr('dateRange', `${dateLabel(state.today)} — 12 月 14 日`, { start: dateLabel(state.today) });
   $('header-deadline').textContent = tr('headerDeadline', `即日起至 ${config.eventYear} / 12 / 14`, { year: config.eventYear });
-  $('prev-week').disabled = state.weekStart <= weekMonday(state.today) || state.today > state.end;
-  $('next-week').disabled = addDays(state.weekStart, 7) > state.end || state.today > state.end;
+  $('prev-week').disabled = state.weekStart <= weekMonday(admin ? state.adminMinDay : state.today) || (state.today > state.end && !admin);
+  $('next-week').disabled = addDays(state.weekStart, 7) > (admin ? state.adminMaxDay : state.end) || (state.today > state.end && !admin);
 
   grid.append(createElement('div', 'grid-corner', tr('time', '時間')));
   for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
     const day = days[dayIndex];
     const header = createElement('div', `day-header${dayEnabled(day) ? '' : ' unavailable'}${day < state.today ? ' past' : ''}`);
     const title = createElement('strong', '', `${weekdayName(dayIndex)} ${dateLabel(day)}`);
-    const count = createElement('span', '', day < state.today ? tr('past', '已過') : state.ready && dayEnabled(day) ? tr('maxPeople', `最多 ${peopleCount(bestCount(day))}`, { people: peopleCount(bestCount(day)) }) : '—');
+    const count = createElement('span', '', admin && dayEnabled(day) ? tr('adminDayMax', `最多 ${adminDayMax(day)} 個帳號`, { count: adminDayMax(day) }) : day < state.today ? tr('past', '已過') : state.ready && dayEnabled(day) ? tr('maxPeople', `最多 ${peopleCount(bestCount(day))}`, { people: peopleCount(bestCount(day)) }) : '—');
     header.append(title, count);
     grid.append(header);
   }
-  if (state.today > state.end) {
+  if (state.today > state.end && !admin) {
     grid.append(createElement('p', 'closed-message', tr('closedMessage', '感謝大家填寫，本年度調查已結束。')));
     return;
   }
@@ -198,21 +219,23 @@ function renderWeek() {
       const enabled = dayEnabled(day);
       const past = isPastStart(day, index, nowMinutes);
       const cannotStart = index > lastStartIndex && !adjacentToSelection(day, index);
-      const chosen = state.selections.has(cellKey(day, time));
-      const count = state.cellCounts.get(cellKey(day, time)) || 0;
+      const chosen = !admin && state.selections.has(cellKey(day, time));
+      const adminLabels = admin ? state.adminCells.get(cellKey(day, time)) || [] : [];
+      const count = admin ? adminLabels.length : state.cellCounts.get(cellKey(day, time)) || 0;
       const mealCount = state.counts.get(cellKey(day, time)) || 0;
-      const cell = createElement('button', `time-cell${chosen ? ' chosen' : ''}${index % 2 === 0 ? ' hour-start' : ''}${past ? ' past' : ''}${cannotStart ? ' nonstart' : ''}`);
+      const cell = createElement('button', `time-cell${admin ? ' admin-cell' : ''}${chosen && !admin ? ' chosen' : ''}${index % 2 === 0 ? ' hour-start' : ''}${past ? ' past' : ''}${cannotStart && !admin ? ' nonstart' : ''}`);
       cell.type = 'button';
       cell.dataset.day = day;
       cell.dataset.index = String(index);
-      cell.disabled = !enabled || past || (!chosen && cannotStart) || !state.ready || state.saving;
-      cell.setAttribute('aria-pressed', String(chosen));
-      const meal = index <= lastStartIndex ? tr('mealAria', `，從此開始連續兩小時 ${peopleCount(mealCount)} 可參加`, { people: peopleCount(mealCount) }) : '';
+      cell.disabled = admin ? !enabled : !enabled || past || (!chosen && cannotStart) || !state.ready || state.saving;
+      if (!admin) cell.setAttribute('aria-pressed', String(chosen));
+      const meal = !admin && index <= lastStartIndex ? tr('mealAria', `，從此開始連續兩小時 ${peopleCount(mealCount)} 可參加`, { people: peopleCount(mealCount) }) : '';
       cell.setAttribute('aria-label', tr('cellAria', `${day} ${time} 至 ${timeAt(startMinutes + (index + 1) * stepMinutes)}，此半小時 ${peopleCount(count)} 可參加${meal}${past ? '，已過' : ''}${chosen ? '，你已選取' : ''}`, {
         day, from: time, to: timeAt(startMinutes + (index + 1) * stepMinutes), people: peopleCount(count), meal,
         past: past ? tr('pastAria', '，已過') : '', chosen: chosen ? tr('chosenAria', '，你已選取') : '',
       }));
-      if (!past && count > 0) cell.append(createElement('span', 'cell-count', peopleCount(count)));
+      if (admin && adminLabels.length) cell.setAttribute('aria-label', `${cell.getAttribute('aria-label')}；${tr('adminCellLabels', `帳號：${adminLabels.join('、')}`, { labels: adminLabels.join(', ') })}`);
+      if ((admin || !past) && count > 0) cell.append(createElement('span', 'cell-count', admin ? String(count) : peopleCount(count)));
       grid.append(cell);
     }
   }
@@ -239,14 +262,17 @@ function jumpToHour(hour) {
   if (label) $('calendar-scroll').scrollTop = Math.max(0, label.offsetTop - grid.firstElementChild.offsetHeight);
 }
 function renderAccount() {
+  const admin = adminMode();
+  $('admin-button').textContent = admin ? tr('adminLogout', '退出管理者檢視') : tr('adminLogin', '管理者登入');
+  $('admin-button').disabled = !configured;
   $('account-button').textContent = state.token ? tr('signedIn', '登出') : tr('signedOut', '輸入代號');
-  $('account-button').disabled = !configured || (state.today > state.end && !state.token);
-  $('footer-account-button').textContent = state.token ? tr('footerSignedIn', '已登入 · 可直接拖曳') : tr('footerSignedOut', '輸入代號，開始選擇 ↗');
-  $('footer-account-button').disabled = Boolean(state.token) || !state.ready || state.today > state.end;
-  $('clear-week').disabled = !state.token || !state.ready || state.saving || state.today > state.end;
-  $('clear-all').disabled = !state.token || !state.ready || state.saving || state.today > state.end;
+  $('account-button').disabled = admin || !configured || (state.today > state.end && !state.token);
+  $('footer-account-button').textContent = admin ? tr('adminModeLabel', '管理者檢視 · 唯讀') : state.token ? tr('footerSignedIn', '已登入 · 可直接拖曳') : tr('footerSignedOut', '輸入代號，開始選擇 ↗');
+  $('footer-account-button').disabled = admin || Boolean(state.token) || !state.ready || state.today > state.end;
+  $('clear-week').disabled = admin || !state.token || !state.ready || state.saving || state.today > state.end;
+  $('clear-all').disabled = admin || !state.token || !state.ready || state.saving || state.today > state.end;
   const hours = state.selections.size * stepMinutes / 60;
-  $('selection-count').textContent = state.token ? tr('selectedHours', `已標記 ${hours} 小時可參加時間`, { hours }) : tr('notSignedIn', '尚未登入');
+  $('selection-count').textContent = admin ? tr('adminModeLabel', '管理者檢視 · 唯讀') : state.token ? tr('selectedHours', `已標記 ${hours} 小時可參加時間`, { hours }) : tr('notSignedIn', '尚未登入');
 }
 function statisticsRows() {
   if (state.today > state.end) return [];
@@ -284,7 +310,78 @@ function downloadStatistics() {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function render() { renderWeek(); renderAccount(); renderStatistics(); }
+function taiwanDateTime(value) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
+  const part = Object.fromEntries(parts.map((item) => [item.type, item.value]));
+  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
+}
+function applyAdminSnapshot(data, key) {
+  if (!Array.isArray(data.accounts) || !Array.isArray(data.selections)) throw new Error('伺服器回應格式不正確，請稍後重試。');
+  const accountById = new Map(data.accounts.map((account) => [account.id, account]));
+  const cells = new Map();
+  const grouped = new Map();
+  for (const selection of data.selections) {
+    const account = accountById.get(selection.participantId);
+    const index = times.indexOf(selection.slot);
+    if (!account || index < 0) continue;
+    const cell = cellKey(selection.day, selection.slot);
+    if (!cells.has(cell)) cells.set(cell, []);
+    cells.get(cell).push(account.label);
+    const group = `${account.id}|${selection.day}`;
+    if (!grouped.has(group)) grouped.set(group, []);
+    grouped.get(group).push(index);
+  }
+  for (const labels of cells.values()) labels.sort();
+  const rows = [];
+  for (const [group, indexes] of grouped) {
+    const [id, day] = group.split('|');
+    const account = accountById.get(id);
+    const sorted = [...new Set(indexes)].sort((a, b) => a - b);
+    let first = sorted[0];
+    let last = first;
+    const addRange = () => rows.push({ label: account.label, id, createdAt: taiwanDateTime(account.createdAt), day, start: times[first], end: timeAt(startMinutes + (last + 1) * stepMinutes), slots: last - first + 1 });
+    for (const index of sorted.slice(1)) {
+      if (index === last + 1) last = index;
+      else { addRange(); first = last = index; }
+    }
+    addRange();
+  }
+  rows.sort((a, b) => a.label.localeCompare(b.label) || a.day.localeCompare(b.day) || a.start.localeCompare(b.start));
+  state.adminData = data;
+  state.adminCells = cells;
+  state.adminRows = rows;
+  state.adminMinDay = data.selections.reduce((min, item) => item.day < min ? item.day : min, state.today);
+  state.adminMaxDay = data.selections.reduce((max, item) => item.day > max ? item.day : max, state.end);
+  state.adminKey = key;
+  sessionStorage.setItem('dinner-scheduler-admin-session-v1', key);
+  if (state.weekStart > weekMonday(state.adminMaxDay)) state.weekStart = weekMonday(state.adminMaxDay);
+  render();
+}
+function renderAdmin() {
+  const admin = adminMode();
+  $('admin-panel').hidden = !admin;
+  if (!admin) return;
+  const active = new Set(state.adminData.selections.map((item) => item.participantId)).size;
+  $('admin-summary').textContent = tr('adminSummary', `已建立 ${state.adminData.accounts.length} 個帳號 · ${active} 個帳號有選取 · ${state.adminRows.length} 段連續時間`, { accounts: state.adminData.accounts.length, active, ranges: state.adminRows.length });
+  const tbody = $('admin-rows');
+  tbody.replaceChildren();
+  for (const item of state.adminRows) {
+    const row = createElement('tr');
+    row.append(createElement('td', '', item.label), createElement('td', '', item.createdAt), createElement('td', '', item.day), createElement('td', '', `${item.start}–${item.end}`));
+    tbody.append(row);
+  }
+}
+function downloadAdminCsv() {
+  if (!adminMode()) return;
+  const lines = [tr('adminCsvHeader', '帳號標籤,帳號 ID,建立時間（台灣）,日期,開始時間,結束時間,半小時格數'), ...state.adminRows.map((row) => `${row.label},${row.id},${row.createdAt},${row.day},${row.start},${row.end},${row.slots}`)];
+  const url = URL.createObjectURL(new Blob([`\uFEFF${lines.join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = tr('adminCsvFilename', `聚餐管理者報表-${state.today}.csv`, { date: state.today });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function render() { renderWeek(); renderAccount(); renderStatistics(); renderAdmin(); }
 function clearDragPreview() {
   $('week-grid').querySelectorAll('.preview-add,.preview-remove').forEach((cell) => cell.classList.remove('preview-add', 'preview-remove'));
 }
@@ -337,6 +434,7 @@ function updateDragTarget(drag, index) {
   }
 }
 function startDrag(event) {
+  if (adminMode()) return;
   const cell = event.target.closest('.time-cell');
   if (event.pointerType === 'touch' && !event.isPrimary) { cancelDrag(); return; }
   if (!cell || cell.disabled || state.saving || state.touchPan || (event.button !== 0 && event.button !== 2)) return;
@@ -463,10 +561,10 @@ function moveTouchPan(event) {
 function endTouchPan(event) {
   if (state.touchPan && event.touches.length < state.touchPan.fingers) state.touchPan = null;
 }
-async function api(action, body = {}, token = state.token) {
+async function api(action, body = {}, token = state.token, adminKey = '') {
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: config.supabaseAnonKey, ...(token ? { 'x-session-token': token } : {}) },
+    headers: { 'Content-Type': 'application/json', apikey: config.supabaseAnonKey, ...(token ? { 'x-session-token': token } : {}), ...(adminKey ? { 'x-admin-key': adminKey } : {}) },
     body: JSON.stringify({ action, ...body }),
   });
   let data;
@@ -496,6 +594,56 @@ function logout() {
   if (previousToken) api('logout', {}, previousToken).catch(() => {});
   loadSnapshot();
 }
+function exitAdmin() {
+  state.adminKey = '';
+  state.adminData = null;
+  state.adminCells = new Map();
+  state.adminRows = [];
+  sessionStorage.removeItem('dinner-scheduler-admin-session-v1');
+  $('admin-tooltip').hidden = true;
+  state.weekStart = weekMonday(state.today);
+  render();
+  setStatus('已退出管理者檢視。', false, 'adminSignedOut');
+}
+async function refreshAdmin(key = state.adminKey) {
+  if (!key) return false;
+  try {
+    applyAdminSnapshot(await api('admin_snapshot', {}, '', key), key);
+    setStatus('管理者檢視已更新。', false, 'adminSignedIn');
+    return true;
+  } catch (error) {
+    if (error.status === 401 && adminMode()) exitAdmin();
+    else if (error.status === 401) sessionStorage.removeItem('dinner-scheduler-admin-session-v1');
+    setStatus(error.message, true);
+    return false;
+  }
+}
+async function loginAdmin(event) {
+  event.preventDefault();
+  if (!configured) return;
+  const button = $('admin-login-button');
+  const key = $('admin-password').value.trim();
+  button.disabled = true;
+  setAdminError('');
+  try {
+    const data = await api('admin_snapshot', {}, '', key);
+    applyAdminSnapshot(data, key);
+    $('admin-password').value = '';
+    $('admin-dialog').close();
+    setStatus('管理者檢視已更新。', false, 'adminSignedIn');
+  } catch (error) { setAdminError(error.message); }
+  finally { button.disabled = false; }
+}
+function showAdminTooltip(cell, clientX, clientY) {
+  const tooltip = $('admin-tooltip');
+  if (!adminMode() || !cell) { tooltip.hidden = true; return; }
+  const labels = state.adminCells.get(cellKey(cell.dataset.day, times[Number(cell.dataset.index)])) || [];
+  if (!labels.length) { tooltip.hidden = true; return; }
+  tooltip.textContent = `${cell.dataset.day} ${times[Number(cell.dataset.index)]}\n${tr('adminCellLabels', `帳號：${labels.join('、')}`, { labels: labels.join(', ') })}`;
+  tooltip.hidden = false;
+  tooltip.style.left = `${Math.max(8, Math.min(clientX + 12, window.innerWidth - tooltip.offsetWidth - 8))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(clientY + 14, window.innerHeight - tooltip.offsetHeight - 8))}px`;
+}
 async function login(event) {
   event.preventDefault();
   if (!configured) return;
@@ -524,6 +672,24 @@ function initializeToday() {
 }
 $('week-grid').addEventListener('pointerdown', startDrag);
 $('week-grid').addEventListener('pointermove', moveDrag);
+$('week-grid').addEventListener('pointermove', (event) => {
+  if (adminMode() && event.pointerType !== 'touch') showAdminTooltip(event.target.closest('.time-cell'), event.clientX, event.clientY);
+});
+$('week-grid').addEventListener('pointerleave', () => { $('admin-tooltip').hidden = true; });
+$('week-grid').addEventListener('focusin', (event) => {
+  if (!adminMode()) return;
+  const cell = event.target.closest('.time-cell');
+  if (cell) { const rect = cell.getBoundingClientRect(); showAdminTooltip(cell, rect.left, rect.bottom); }
+});
+$('week-grid').addEventListener('focusout', () => { $('admin-tooltip').hidden = true; });
+$('week-grid').addEventListener('click', (event) => {
+  if (!adminMode()) return;
+  const cell = event.target.closest('.time-cell');
+  if (!cell) return;
+  const time = times[Number(cell.dataset.index)];
+  const labels = state.adminCells.get(cellKey(cell.dataset.day, time)) || [];
+  setStatus(`${cell.dataset.day} ${time}–${timeAt(startMinutes + (Number(cell.dataset.index) + 1) * stepMinutes)}：${labels.length ? tr('adminCellLabels', `帳號：${labels.join('、')}`, { labels: labels.join(', ') }) : tr('adminNoSelection', '沒有帳號選取此格。')}`);
+});
 $('week-grid').addEventListener('pointerup', endDrag);
 $('week-grid').addEventListener('pointercancel', cancelDrag);
 $('week-grid').addEventListener('lostpointercapture', cancelDrag);
@@ -536,6 +702,7 @@ $('week-grid').addEventListener('contextmenu', (event) => {
   if (event.target.closest('.time-cell')) event.preventDefault();
 });
 $('week-grid').addEventListener('keydown', (event) => {
+  if (adminMode()) return;
   if (!['Enter', ' ', 'Delete', 'Backspace'].includes(event.key)) return;
   const cell = event.target.closest('.time-cell');
   if (!cell || cell.disabled || state.saving) return;
@@ -550,6 +717,12 @@ $('week-grid').addEventListener('keydown', (event) => {
 });
 $('clear-week').addEventListener('click', () => clearSelections('week'));
 $('clear-all').addEventListener('click', () => clearSelections('all'));
+$('admin-button').addEventListener('click', () => adminMode() ? exitAdmin() : $('admin-dialog').showModal());
+$('admin-refresh').addEventListener('click', () => refreshAdmin());
+$('admin-download').addEventListener('click', downloadAdminCsv);
+$('close-admin-dialog').addEventListener('click', () => $('admin-dialog').close());
+$('admin-dialog').addEventListener('click', (event) => { if (event.target === $('admin-dialog')) $('admin-dialog').close(); });
+$('admin-form').addEventListener('submit', loginAdmin);
 $('language-button').addEventListener('click', () => { language = language === 'zh' ? 'en' : 'zh'; localStorage.setItem(languageKey, language); applyLanguage(); render(); });
 $('download-csv').addEventListener('click', downloadStatistics);
 $('account-button').addEventListener('click', () => state.token ? logout() : $('account-dialog').showModal());
@@ -564,6 +737,8 @@ initializeToday();
 if (!configured) setStatus('網站尚未連接共用資料庫。請網站管理者完成部署設定。', true, 'unconfigured');
 else if (state.today <= state.end) loadSnapshot();
 else setStatus('本年度調查已結束。', false, 'closed');
+const rememberedAdminKey = sessionStorage.getItem('dinner-scheduler-admin-session-v1');
+if (configured && rememberedAdminKey) refreshAdmin(rememberedAdminKey);
 setInterval(() => {
   const changed = initializeToday();
   if (configured && state.today <= state.end && !document.hidden && !state.drag && !state.touchPan && !state.saving) {
