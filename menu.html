@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#173b35" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content="瀏覽 LALA Kitchen 菜單的三張照片。" />
+    <title>LALA Kitchen 菜單</title>
+    <style>
+      :root { font-family: system-ui, "Noto Sans TC", sans-serif; color: #173b35; background: #f7f5ee; }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      a { color: inherit; }
+      .page { width: min(100% - 32px, 1060px); margin: 0 auto; padding: 24px 0 56px; }
+      header { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 32px; }
+      .back { font-size: 14px; font-weight: 700; text-underline-offset: 4px; }
+      .eyebrow { margin: 0 0 10px; color: #a26441; font-size: 13px; font-weight: 800; letter-spacing: .12em; }
+      h1 { margin: 0; font-size: clamp(32px, 5vw, 54px); line-height: 1.2; }
+      .intro { margin: 16px 0 28px; color: #526e61; line-height: 1.8; }
+      nav { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 28px; }
+      nav a { padding: 11px 16px; border: 1px solid #c9d6ca; border-radius: 999px; background: #fff; font-size: 14px; font-weight: 700; text-decoration: none; }
+      nav a:hover, nav a:focus-visible { background: #e8eee7; }
+      section { margin-bottom: 34px; scroll-margin-top: 20px; }
+      h2 { margin: 0 0 12px; font-size: 21px; }
+      .photo { display: block; overflow: hidden; border: 1px solid #d9dfd7; border-radius: 16px; background: #fff; box-shadow: 0 14px 42px #173b3512; }
+      .photo img { display: block; width: 100%; height: auto; }
+      .note { margin: 10px 0 0; color: #526e61; font-size: 14px; line-height: 1.6; }
+      :focus-visible { outline: 3px solid #c7784d; outline-offset: 3px; }
+      @media (max-width: 600px) {
+        .page { width: min(100% - 20px, 1060px); padding-top: 16px; }
+        header { margin-bottom: 28px; }
+        .back { font-size: 13px; }
+        .photo { border-radius: 8px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <p class="eyebrow">LALA KITCHEN</p>
+        <a class="back" href="./">返回聚餐時間調查</a>
+      </header>
+      <h1>LALA Kitchen 菜單</h1>
+      <p class="intro">以下共有三張菜單照片。點選照片可開啟原圖、放大查看餐點與價格。</p>
+      <nav aria-label="菜單分類">
+        <a href="#mains">套餐與主餐</a>
+        <a href="#more">義大利麵、燉飯與小點</a>
+        <a href="#desserts">甜點與飲料</a>
+      </nav>
+      <section id="mains" aria-labelledby="mains-title">
+        <h2 id="mains-title">套餐與主餐</h2>
+        <a class="photo" href="./menu/175375.jpg" aria-label="開啟套餐與主餐菜單原圖"><img src="./menu/175375.jpg" alt="LALA Kitchen 套餐、多人套餐、經典南方菜與主餐菜單" fetchpriority="high" /></a>
+      </section>
+      <section id="more" aria-labelledby="more-title">
+        <h2 id="more-title">義大利麵、燉飯與小點</h2>
+        <a class="photo" href="./menu/175376.jpg" aria-label="開啟義大利麵、燉飯與小點菜單原圖"><img src="./menu/175376.jpg" alt="LALA Kitchen 燉飯、義大利麵、披薩、小點與沙拉菜單" loading="lazy" /></a>
+      </section>
+      <section id="desserts" aria-labelledby="desserts-title">
+        <h2 id="desserts-title">甜點與飲料</h2>
+        <a class="photo" href="./menu/175377.jpg" aria-label="開啟甜點與飲料菜單原圖"><img src="./menu/175377.jpg" alt="LALA Kitchen 甜點、飲料、咖啡與茶菜單" loading="lazy" /></a>
+      </section>
+      <p class="note">品項與價格請以餐廳當日提供的菜單為準。</p>
+    </main>
+  </body>
+</html>

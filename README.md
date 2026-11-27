@@ -4,6 +4,8 @@
 
 GitHub repository：<https://github.com/yideliou-collab/mentor-dinner-scheduler>
 
+獨立菜單頁：<https://yideliou-collab.github.io/mentor-dinner-scheduler/menu.html>。三張 LALA Kitchen 菜單照片只放在此頁；預約首頁不顯示菜單。
+
 已發佈到 GitHub Pages 的靜態網站。日期依 **Asia/Taipei** 每天自動從當日更新至 **2026 年 12 月 14 日**；截止後停止選填，不會在隔年自動重開。學生可先看匿名人數，再以自訂代號與 4 位數 PIN 登入、重複修改可參加時段。聚餐地點為校內 LALA Kitchen；科學三館 SC451 是老師辦公室。
 
 ## 時間選取方式
@@ -44,7 +46,7 @@ GitHub Pages 只能提供靜態檔案，無法自行儲存所有學生的選擇�
 
 ## 發佈到 GitHub Pages
 
-此資料夾已作為獨立 repository `yideliou-collab/mentor-dinner-scheduler` 的根目錄，`main` 推送後由 `.github/workflows/deploy.yml` 自動發佈到 GitHub Pages。工作流程只發佈五個公開檔案：`index.html`、`styles.css`、`calendar.css`、`app.js`、`config.js`，並將 `index.html` 中的 `__BUILD_VERSION__` 換成該次 Git commit，讓 CSS 與 JavaScript 用同一版本網址載入，避免手機快取混用新舊檔案。Supabase SQL 與 Edge Function 原始碼保留在 repository 供維護，不會複製到網站產物。此流程依照 [GitHub Pages 官方文件](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)；Edge Function 設定依照 [Supabase 官方文件](https://supabase.com/docs/guides/functions/deploy)。
+此資料夾已作為獨立 repository `yideliou-collab/mentor-dinner-scheduler` 的根目錄，`main` 推送後由 `.github/workflows/deploy.yml` 自動發佈到 GitHub Pages。工作流程發佈預約頁五個公開檔案：`index.html`、`styles.css`、`calendar.css`、`app.js`、`config.js`，以及獨立的 `menu.html` 與 `menu/` 中三張照片；並將 `index.html` 中的 `__BUILD_VERSION__` 換成該次 Git commit，讓 CSS 與 JavaScript 用同一版本網址載入，避免手機快取混用新舊檔案。Supabase SQL 與 Edge Function 原始碼保留在 repository 供維護，不會複製到網站產物。此流程依照 [GitHub Pages 官方文件](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)；Edge Function 設定依照 [Supabase 官方文件](https://supabase.com/docs/guides/functions/deploy)。
 
 ## 隱私與帳號限制
 
@@ -58,6 +60,7 @@ GitHub Pages 只能提供靜態檔案，無法自行儲存所有學生的選擇�
 | 檔案 | 用途 |
 | --- | --- |
 | `index.html`, `styles.css`, `calendar.css` | 繁體中文頁面與響應式週曆 |
+| `menu.html`, `menu/*.jpg` | 獨立菜單頁與三張原始菜單照片；不嵌入預約首頁 |
 | `app.js`, `config.js` | 台灣日期、兩小時選取、登入、匿名統計與 CSV 下載 |
 | `preview.mjs` | 本機預覽伺服器，不會發佈到 GitHub Pages |
 | `supabase/schema.sql` | 私有資料表與統計函式 |

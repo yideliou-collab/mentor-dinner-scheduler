@@ -2,8 +2,11 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
 
-const files = new Set(['index.html', 'styles.css', 'calendar.css', 'app.js', 'config.js']);
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const files = new Set([
+  'index.html', 'styles.css', 'calendar.css', 'app.js', 'config.js', 'menu.html',
+  'menu/175375.jpg', 'menu/175376.jpg', 'menu/175377.jpg',
+]);
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg' };
 const root = import.meta.dirname;
 const port = 8765;
 
